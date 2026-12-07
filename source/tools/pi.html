@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Raspberry Pi pinouts</title>
+  <style>
+    .pi-reference { margin: 2rem auto; padding: clamp(1rem, 3vw, 2rem); background: #fff; border: 1px solid #ddd; }
+    .pi-reference h1 { font-size: clamp(1.8rem, 4vw, 2.7rem); }
+    .pi-reference p { margin: .6rem 0; line-height: 1.55; }
+    .pi-controls { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1.25rem 0; align-items: end; }
+    .pi-controls label { display: grid; gap: .35rem; font-weight: bold; }
+    .pi-controls input, .pi-controls select {
+      font: inherit; color: #333; min-width: 0; max-width: 100%; box-sizing: border-box;
+      padding: .5rem; border: 1px solid #aaa; border-radius: 4px; background: #fff;
+    }
+    .pi-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+    .pi-diagram { padding: .75rem; background: #f2f5f4; border: 1px solid #dce3e0; border-radius: 6px; }
+    .pi-diagram figcaption { text-align: center; margin-bottom: .75rem; }
+    .pi-edge { display: grid; gap: 2px; }
+    .pi-vertical { grid-template-rows: repeat(var(--pins), minmax(1.65rem, auto)); }
+    .pi-horizontal { grid-template-columns: repeat(var(--pins), minmax(0, 1fr)); grid-column: 2; }
+    .pi-package { display: grid; grid-template-columns: 2rem minmax(0, 1fr) 2rem; gap: 2px; max-width: 36rem; margin: auto; }
+    .pi-chip .pi-edge:first-child { grid-row: 1; }
+    .pi-chip .pi-vertical, .pi-chip .pi-part { grid-row: 2; }
+    .pi-chip .pi-horizontal:last-child { grid-row: 3; }
+    .pi-package.pi-board { grid-template-columns: minmax(0, 1fr) 5rem minmax(0, 1fr); max-width: 23rem; }
+    .pi-part {
+      display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: .5rem;
+      padding: .5rem .2rem; color: #fff; border-radius: .35rem; background: #334146; text-align: center;
+    }
+    .pi-board .pi-part, .pi-radio .pi-part { background: #265742; }
+    .pi-part strong { font-family: "Chau Philomene One", sans-serif; font-size: 1.15rem; }
+    .pi-part small { padding: .22rem; border-radius: .2rem; background: #202a2c; }
+    .pi-pin {
+      display: flex; align-items: center; justify-content: center; gap: .35em; min-width: 0;
+      border: 1px solid #b8c6c4; border-radius: 3px; background: #fff; color: #263b3d;
+      font: 600 .75rem monospace; cursor: pointer;
+    }
+    .pi-pin[data-kind="GPIO"] { background: #dceee3; }
+    .pi-pin[data-kind="Ground"] { background: #e1e5e8; }
+    .pi-pin[data-kind="Power"] { background: #fae0d5; }
+    .pi-pin[data-kind="ADC"] { background: #f5e9bd; }
+    .pi-pin[data-kind="Interface"] { background: #dcebf7; }
+    .pi-horizontal .pi-pin { min-height: 1.65rem; font-size: clamp(.55rem, 1.35vw, .72rem); }
+    .pi-pin[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #06668a; }
+    .pi-pin:focus-visible, .pi-controls :focus-visible { outline: 2px solid #06668a; outline-offset: 1px; z-index: 1; }
+    .pi-pin[aria-disabled="true"] { opacity: .28; cursor: default; }
+    .pi-pin span { font-weight: normal; }
+    .pi-debug { grid-column: 1 / -1; display: flex; justify-content: center; gap: .25rem; margin-top: .25rem; }
+    .pi-debug .pi-pin { min-height: 1.65rem; padding: 0 .5rem; }
+    .pi-details { min-height: 4.5rem; }
+    .pi-table { max-height: 36rem; overflow: auto; border: 1px solid #ddd; }
+    .pi-table table { width: 100%; border-collapse: collapse; text-align: left; }
+    .pi-table th, .pi-table td { padding: .48rem .6rem; border-bottom: 1px solid #e5e5e5; overflow-wrap: anywhere; }
+    .pi-table th { position: sticky; top: 0; background: #eef2f3; }
+    .pi-table td:first-child { width: 2rem; }
+    .pi-table tr[data-selected] { background: #e2f3fa; }
+    @media (max-width: 900px) { .pi-layout { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 500px) { .pi-package { grid-template-columns: 1.4rem minmax(0, 1fr) 1.4rem; } .pi-diagram { padding: .35rem; } }
+  </style>
+</head>
+<body>
+<main class="pi-reference">
+  <h1>Raspberry Pi pinouts</h1>
+  <p>Select a pin to see its signal and functions, or search by pin number, name or interface.</p>
+  <div class="pi-controls">
+    <label>Device
+      <select id="pi-device">
+        <option value="pico">Raspberry Pi Pico</option>
+        <option value="rp2040">RP2040 · QFN-56</option>
+        <option value="rp2350a">RP2350A · QFN-60</option>
+        <option value="rp2350b">RP2350B · QFN-80</option>
+      </select>
+    </label>
+    <label>Find a pin <input id="pi-search" type="search" placeholder="e.g. GP26 or I2C"></label>
+  </div>
+  <div class="pi-layout">
+    <figure class="pi-diagram">
+      <figcaption id="pi-orientation"></figcaption>
+      <div id="pi-package"></div>
+    </figure>
+    <div>
+      <h2 id="pi-heading"></h2>
+      <p id="pi-note"></p>
+      <p><a id="pi-datasheet">Official datasheet</a></p>
+      <div class="pi-details" aria-live="polite">
+        <h3 id="pi-selected"></h3>
+        <p id="pi-functions"></p>
+      </div>
+      <div class="pi-table" tabindex="0" role="region" aria-label="Pin assignments">
+        <table>
+          <thead><tr><th scope="col">Pin</th><th scope="col">Signal</th><th scope="col">Functions</th></tr></thead>
+          <tbody id="pi-rows"></tbody>
+        </table>
+      </div>
+      <p id="pi-count" role="status"></p>
+    </div>
+  </div>
+</main>
+<script src="pi.js"></script>
+</body>
+</html>
