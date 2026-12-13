@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <title>Resistor colour code decoder</title>
+  <style>
+    :root { color-scheme: light; }
+    .rc { max-width: 52rem; margin: 2rem auto; padding: clamp(1rem, 3vw, 2rem); }
+    .rc h1 { font-size: clamp(1.6rem, 4vw, 2.4rem); line-height: 1.2; }
+    .rc p { line-height: 1.6; color: #333; }
+    .rc-toggle { display: inline-flex; border: 1px solid #bbb; border-radius: 8px; overflow: hidden; margin: 1rem 0; }
+    .rc-toggle button { font: inherit; font-weight: 600; padding: .55rem 1.4rem; background: #fff; color: #555; border: 0; cursor: pointer; }
+    .rc-toggle button[aria-pressed="true"] { background: #265742; color: #fff; }
+    .rc-graphic { padding: 1.6rem 1rem; background: #f6f1e6; border: 1px solid #e0d5bd; border-radius: 10px; margin: 1rem 0; }
+    .rc-resistor { position: relative; height: 3.4rem; max-width: 26rem; margin: 0 auto; background: linear-gradient(180deg,#efe0b3,#e3cf92 45%,#c9b070); border-radius: 1.7rem; box-shadow: inset 0 0 0 1px #b89f66; }
+    .rc-resistor .rc-band { position: absolute; top: 0; bottom: 0; width: 1.1rem; transform: translateX(-50%); border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
+    .rc-resistor .rc-band:focus-visible { outline: 2px solid #265742; outline-offset: 2px; }
+    .rc-resistor .rc-lead { position: absolute; top: 50%; height: 4px; background: linear-gradient(180deg,#ddd,#999); transform: translateY(-50%); }
+    .rc-resistor .rc-lead.left { left: -3rem; width: 3rem; }
+    .rc-resistor .rc-lead.right { right: -3rem; width: 3rem; }
+    .rc-readout { display: grid; gap: .4rem; padding: 1.1rem 1.2rem; background: #fff; border: 2px solid #265742; border-radius: 10px; margin: 1rem 0; }
+    .rc-readout .rc-value { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: clamp(1.8rem, 6vw, 2.6rem); font-weight: 700; color: #173a2a; }
+    .rc-readout .rc-range { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.15rem; color: #265742; }
+    .rc-readout .rc-detail { font-size: .9rem; color: #555; }
+    .rc-invalid { color: #b3261e; font-weight: 600; min-height: 1.2em; }
+    .rc-band-controls { display: grid; gap: .6rem; margin: 1rem 0; }
+    .rc-band-controls fieldset { border: 1px solid #ddd; border-radius: 8px; padding: .6rem .9rem; }
+    .rc-band-controls legend { font-weight: 700; font-size: .9rem; padding: 0 .4rem; }
+    .rc-swatches { display: flex; flex-wrap: wrap; gap: .4rem; }
+    .rc-swatch { width: 2rem; height: 2rem; border-radius: 50%; border: 2px solid #999; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.25); }
+    .rc-swatch[aria-pressed="true"] { outline: 3px solid #265742; outline-offset: 2px; }
+    .rc-table { width: 100%; border-collapse: collapse; margin-top: 1rem; font-size: .92rem; }
+    .rc-table th, .rc-table td { border: 1px solid #ddd; padding: .45rem .6rem; text-align: left; }
+    .rc-table th { background: #eee; }
+    .rc-table td .rc-dot { display: inline-block; width: .8rem; height: .8rem; border-radius: 50%; border: 1px solid #999; margin-right: .4rem; vertical-align: middle; }
+  </style>
+</head>
+<body>
+<main class="rc">
+  <h1>Resistor colour code decoder</h1>
+  <p>Pick the colour of each band. Click the band on the resistor (or a swatch) to change its colour. Values are read out live.</p>
+
+  <div class="rc-toggle" role="group" aria-label="Resistor type">
+    <button id="rc-4" aria-pressed="true">4-band</button>
+    <button id="rc-5" aria-pressed="false">5-band</button>
+  </div>
+
+  <div class="rc-graphic" role="img" aria-label="Resistor diagram">
+    <div class="rc-resistor" id="rc-resistor">
+      <span class="rc-lead left"></span><span class="rc-lead right"></span>
+    </div>
+  </div>
+
+  <div class="rc-readout" aria-live="polite">
+    <div class="rc-value" id="rc-value">—</div>
+    <div class="rc-range" id="rc-range"></div>
+    <div class="rc-detail" id="rc-detail"></div>
+    <p class="rc-invalid" id="rc-invalid" role="alert"></p>
+  </div>
+
+  <div class="rc-band-controls" id="rc-controls"></div>
+
+  <h2>Colour reference</h2>
+  <table class="rc-table">
+    <thead><tr><th>Colour</th><th>Digit</th><th>Multiplier</th><th>Tolerance</th></tr></thead>
+    <tbody id="rc-table-body"></tbody>
+  </table>
+</main>
+
+<script>
+(() => {
+  "use strict";
+
+  const COLOURS = [
+    { name: "black",  hex: "#242424", digit: 0, multiplier: 0 },
+    { name: "brown",  hex: "#6f3b16", digit: 1, multiplier: 1, tol: 1 },
+    { name: "red",    hex: "#d7263d", digit: 2, multiplier: 2, tol: 2 },
+    { name: "orange", hex: "#ff7a1a", digit: 3, multiplier: 3 },
+    { name: "yellow", hex: "#ffd23f", digit: 4, multiplier: 4 },
+    { name: "green",  hex: "#2e9e4f", digit: 5, multiplier: 5 },
+    { name: "blue",   hex: "#2b6cb0", digit: 6, multiplier: 6 },
+    { name: "violet", hex: "#8b5cf6", digit: 7, multiplier: 7 },
+    { name: "grey",   hex: "#8a8a8a", digit: 8, multiplier: 8 },
+    { name: "white",  hex: "#f2f2f2", digit: 9, multiplier: 9 },
+    { name: "gold",   hex: "#d4af37", multiplier: -1, tol: 5 },
+    { name: "silver", hex: "#c8c8c8", multiplier: -2, tol: 10 },
+  ];
+  const byName = Object.fromEntries(COLOURS.map(c => [c.name, c]));
+  const DIGIT = COLOURS.filter(c => c.digit !== undefined);
+  const MULTIPLIER = COLOURS.filter(c => c.multiplier !== undefined);
+  const TOLERANCE = COLOURS.filter(c => c.tol !== undefined);
+
+  const state = { type: 4, bands: ["brown", "black", "brown", "gold"] };
+
+  const $ = id => document.getElementById(id);
+  const resistor = $("rc-resistor");
+  const controls = $("rc-controls");
+
+  function bandNames() {
+    if (state.type === 4) return ["Digit 1", "Digit 2", "Multiplier", "Tolerance"];
+    return ["Digit 1", "Digit 2", "Digit 3", "Multiplier", "Tolerance"];
+  }
+  function allowed(i, type) {
+    const names = bandNames();
+    if (names[i] === "Digit 1" && type === 4) return DIGIT.filter(c => c.digit >= 1);
+    if (names[i].startsWith("Digit")) return DIGIT;
+    if (names[i] === "Multiplier") return MULTIPLIER;
+    return TOLERANCE;
+  }
+  function defaultBands(type) {
+    if (type === 4) return ["brown", "black", "brown", "gold"];
+    return ["brown", "black", "brown", "brown", "brown"];
+  }
+
+  function formatOhms(v) {
+    const abs = Math.abs(v);
+    if (abs >= 1e6) return trim(v / 1e6) + " MΩ";
+    if (abs >= 1e3) return trim(v / 1e3) + " kΩ";
+    return trim(v) + " Ω";
+  }
+  function trim(n) {
+    let s = n.toFixed(n >= 100 ? 0 : n >= 10 ? 1 : 2);
+    return s.replace(/\.?0+$/, "");
+  }
+
+  function compute() {
+    const t = state.type, b = state.bands;
+    const mult = byName[b[t === 4 ? 2 : 3]].multiplier;
+    const tol = byName[b[t === 4 ? 3 : 4]].tol;
+    let digits;
+    if (t === 4) {
+      if (byName[b[0]].digit === 0) return { error: "The first band can't be black — it would make a leading 0 digit." };
+      digits = byName[b[0]].digit * 10 + byName[b[1]].digit;
+    } else {
+      digits = byName[b[0]].digit * 100 + byName[b[1]].digit * 10 + byName[b[2]].digit;
+    }
+    const value = digits * Math.pow(10, mult);
+    const lo = value * (1 - tol / 100), hi = value * (1 + tol / 100);
+    return { value, tol, lo, hi, digits, mult };
+  }
+
+  function renderGraphic() {
+    resistor.querySelectorAll(".rc-band").forEach(el => el.remove());
+    const t = state.type;
+    const positions = t === 4 ? [0.28, 0.40, 0.56, 0.72] : [0.20, 0.30, 0.40, 0.56, 0.72];
+    state.bands.forEach((name, i) => {
+      const band = document.createElement("div");
+      band.className = "rc-band";
+      band.style.left = (positions[i] * 100) + "%";
+      band.style.background = byName[name].hex;
+      band.setAttribute("role", "button");
+      band.setAttribute("tabindex", "0");
+      band.setAttribute("aria-label", bandNames()[i] + ": " + name + ". Activate to cycle colours.");
+      band.addEventListener("click", () => cycleBand(i));
+      band.addEventListener("keydown", e => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); cycleBand(i); }
+      });
+      resistor.appendChild(band);
+    });
+  }
+
+  function cycleBand(i) {
+    const set = allowed(i, state.type);
+    const cur = state.bands[i];
+    const idx = set.findIndex(c => c.name === cur);
+    state.bands[i] = set[(idx + 1) % set.length].name;
+    render();
+  }
+
+  function renderControls() {
+    controls.replaceChildren();
+    const t = state.type;
+    bandNames().forEach((label, i) => {
+      const fieldset = document.createElement("fieldset");
+      const legend = document.createElement("legend");
+      legend.textContent = label;
+      fieldset.appendChild(legend);
+      const row = document.createElement("div");
+      row.className = "rc-swatches";
+      allowed(i, t).forEach(c => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "rc-swatch";
+        b.style.background = c.hex;
+        b.title = c.name;
+        b.setAttribute("aria-label", label + ": " + c.name);
+        b.setAttribute("aria-pressed", String(state.bands[i] === c.name));
+        b.addEventListener("click", () => { state.bands[i] = c.name; render(); });
+        row.appendChild(b);
+      });
+      fieldset.appendChild(row);
+      controls.appendChild(fieldset);
+    });
+  }
+
+  function renderReadout(result) {
+    const value = $("rc-value"), range = $("rc-range"), detail = $("rc-detail"), invalid = $("rc-invalid");
+    invalid.textContent = "";
+    if (result.error) {
+      value.textContent = "—";
+      range.textContent = "";
+      detail.textContent = "";
+      invalid.textContent = result.error;
+      return;
+    }
+    value.textContent = formatOhms(result.value);
+    range.textContent = formatOhms(result.lo) + " – " + formatOhms(result.hi);
+    detail.textContent = result.digits + " × 10^" + result.mult + " Ω with ±" + result.tol + "% tolerance";
+  }
+
+  function renderTable() {
+    const body = $("rc-table-body");
+    body.replaceChildren();
+    COLOURS.forEach(c => {
+      const tr = document.createElement("tr");
+      const name = c.name[0].toUpperCase() + c.name.slice(1);
+      const digit = c.digit === undefined ? "—" : c.digit;
+      const mult = c.multiplier === undefined ? "—" : "10^" + c.multiplier;
+      const tol = c.tol === undefined ? "—" : "±" + c.tol + "%";
+      tr.innerHTML = '<td><span class="rc-dot" style="background:' + c.hex + '"></span>' + name + "</td><td>" + digit + "</td><td>" + mult + "</td><td>" + tol + "</td>";
+      body.appendChild(tr);
+    });
+  }
+
+  function render() {
+    renderGraphic();
+    renderControls();
+    renderReadout(compute());
+  }
+
+  function setType(type) {
+    state.type = type;
+    state.bands = defaultBands(type);
+    $("rc-4").setAttribute("aria-pressed", String(type === 4));
+    $("rc-5").setAttribute("aria-pressed", String(type === 5));
+    render();
+  }
+
+  $("rc-4").addEventListener("click", () => setType(4));
+  $("rc-5").addEventListener("click", () => setType(5));
+
+  renderTable();
+  setType(4);
+})();
+</script>
+</body>
+</html>
